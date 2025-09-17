@@ -1,98 +1,139 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { useEffect, useState } from "react";
+import { Alert, StyleSheet, View } from "react-native";
+import LocationHistory from "../components/LocationHistory";
+import LocationTracker from "../components/LocationTracker";
+import MapView from "../components/MapView";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+interface LocationCoords {
+  latitude: number;
+  longitude: number;
+}
 
-export default function HomeScreen() {
+interface LocationEntry {
+  id: number;
+  latitude: number;
+  longitude: number;
+  timestamp: string;
+}
+
+export default function Index() {
+  const [locationHistory, setLocationHistory] = useState<LocationEntry[]>([]);
+  const [currentLocation, setCurrentLocation] = useState<LocationCoords | null>(
+    null
+  );
+  const [selectedLocation, setSelectedLocation] =
+    useState<LocationCoords | null>(null);
+
+  // โหลดประวัติจาก AsyncStorage เมื่อเริ่มต้น app
+  useEffect(() => {
+    loadLocationHistory();
+  }, []);
+
+  const loadLocationHistory = async (): Promise<void> => {
+    try {
+      const savedHistory = await AsyncStorage.getItem("locationHistory");
+      if (savedHistory) {
+        setLocationHistory(JSON.parse(savedHistory) as LocationEntry[]);
+      }
+    } catch (error) {
+      console.error("Error loading history:", error);
+    }
+  };
+
+  const saveLocationToHistory = async (
+    location: LocationCoords
+  ): Promise<void> => {
+    try {
+      const newEntry: LocationEntry = {
+        id: Date.now(),
+        latitude: location.latitude,
+        longitude: location.longitude,
+        timestamp: new Date().toLocaleString("th-TH"),
+      };
+
+      const updatedHistory = [newEntry, ...locationHistory];
+      setLocationHistory(updatedHistory);
+
+      await AsyncStorage.setItem(
+        "locationHistory",
+        JSON.stringify(updatedHistory)
+      );
+      Alert.alert("สำเร็จ", "บันทึกตำแหน่งเรียบร้อยแล้ว");
+    } catch (error) {
+      console.error("Error saving location:", error);
+      Alert.alert("ข้อผิดพลาด", "ไม่สามารถบันทึกตำแหน่งได้");
+    }
+  };
+
+  const clearHistory = async (): Promise<void> => {
+    try {
+      await AsyncStorage.removeItem("locationHistory");
+      setLocationHistory([]);
+      setSelectedLocation(null); // ล้าง selected location ด้วย
+      Alert.alert("สำเร็จ", "ลบประวัติทั้งหมดแล้ว");
+    } catch (error) {
+      console.error("Error clearing history:", error);
+    }
+  };
+
+  const handleLocationUpdate = (location: LocationCoords): void => {
+    setCurrentLocation(location);
+  };
+
+  // ฟังก์ชันสำหรับเลือกดูตำแหน่งจากประวัติ
+  const handleSelectLocation = (location: LocationEntry): void => {
+    setSelectedLocation({
+      latitude: location.latitude,
+      longitude: location.longitude,
+    });
+  };
+
+  // ฟังก์ชันสำหรับลบรายการเดียว
+  const deleteLocationEntry = async (id: number): Promise<void> => {
+    try {
+      const updatedHistory = locationHistory.filter((item) => item.id !== id);
+      setLocationHistory(updatedHistory);
+
+      await AsyncStorage.setItem(
+        "locationHistory",
+        JSON.stringify(updatedHistory)
+      );
+
+      Alert.alert("สำเร็จ", "ลบรายการเรียบร้อยแล้ว");
+    } catch (error) {
+      console.error("Error deleting entry:", error);
+      Alert.alert("ข้อผิดพลาด", "ไม่สามารถลบรายการได้");
+    }
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={styles.container}>
+      <LocationTracker
+        onSaveLocation={saveLocationToHistory}
+        onLocationUpdate={handleLocationUpdate}
+      />
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <MapView
+        currentLocation={currentLocation}
+        locationHistory={locationHistory}
+        selectedLocation={selectedLocation}
+      />
+
+      <LocationHistory
+        history={locationHistory}
+        onClearHistory={clearHistory}
+        onSelectLocation={handleSelectLocation}
+        onDeleteEntry={deleteLocationEntry}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  container: {
+    flex: 1,
+    backgroundColor: "#f5f5f5",
+    paddingTop: 50,
   },
 });
